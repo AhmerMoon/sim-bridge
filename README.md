@@ -12,6 +12,29 @@ Sim Bridge connects an Android Flutter app to an iPhone Home Screen progressive 
 
 **Status:** working personal prototype, tested with a Realme Android phone and a physical iPhone. The current backend is restricted to one configured owner. This is not yet a multi-user commercial service.
 
+## Download the Android APK
+
+Get **sim-bridge.apk** from the [latest release](https://github.com/AhmerMoon/sim-bridge/releases/latest). `SHA256SUMS.txt` is provided alongside it to verify the download. The APK uses the owner's existing backend; downloading it does not grant access or enable public registration.
+
+Every successful push to `main` runs the checks, builds a signed, non-debuggable release-mode APK, and publishes a numbered GitHub Release. The APK is also available as an Actions artifact. Release build numbers increase with the workflow run number. Manual builds can be started using **Actions > Project checks > Run workflow**.
+
+CI restores the existing prototype signing identity from private GitHub Actions secrets so updates remain compatible with existing installations. This is a development certificate, not a Play Store release identity. A future production launch needs a deliberate signing migration. Do not uninstall a working installation just to update it.
+
+### Android permission and installation warnings
+
+This app genuinely needs sensitive permissions for its core functions:
+
+| Permission | Purpose |
+| --- | --- |
+| Receive SMS | Capture new incoming messages |
+| Read SMS | Recover messages missed by the receiver |
+| Send SMS | Send the user's explicit request through the selected SIM |
+| Read phone state | Identify active SIMs and incoming call state |
+| Read call log | Recover completed calls and determine their outcome/duration |
+| Read contacts | Optional contact-name lookup |
+
+Google Play Protect can block internet-downloaded apps that declare sensitive SMS permissions. A valid signature or a release build does **not** guarantee removal of this block. See [Google's developer guidance and appeal process](https://developers.google.com/android/play-protect/warning-dev-guidance). The APK does not disguise or remove permissions needed by the bridge.
+
 ## What it does
 
 - Forwards supported incoming SMS with sender, contact name and receiving SIM information. Verification codes and credential-like messages currently use a generic protected alert.
@@ -104,7 +127,9 @@ Requirements: Flutter 3.38.3 / Dart 3.10, Android SDK, Java 17 and Node.js 24. i
 6. Add the website to the iPhone Home Screen, sign in and enable notifications. Sign in on Android, grant the required permissions, choose the intended call SIM and enable forwarding. Allow background activity where your Android manufacturer requires it.
 7. Test notification delivery and SMS dispatch on your own devices. Leave the PWA online until Settings shows **Ready offline** before testing a cold offline launch.
 
-Never commit service-account files, private VAPID keys, signing keys, device credentials or real message exports. No personal SMS/call captures or installable APKs are included in this repository.
+Never commit service-account files, private VAPID keys, signing keys, device credentials or real message exports. Personal SMS/call captures and private credentials are excluded from Git. APK binaries are published as Release assets rather than committed to source.
+
+For your own fork's automated APK builds, set `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as private Actions secrets, and change the release job's `BRIDGE_URL` to your deployment. Keep a secure backup of your signing key. Local release builds can use the same signing setup through `ANDROID_KEYSTORE_PATH` and the other three environment variables.
 
 ## Verification
 
@@ -130,7 +155,7 @@ Additional local validation used a Firestore emulator and browser automation to 
 - This PWA does not inject messages into Apple's Messages app or provide another app with native SMS autofill.
 - iOS Focus settings, notification permissions, connectivity, Android force-stop and manufacturer battery restrictions can delay or prevent delivery. This is not an emergency-call service.
 - Firebase and hosting quotas apply. Commercial use also requires a hosting plan that permits it.
-- Android package identifiers and release signing still use prototype defaults; the documented debug build is for development.
+- Android package identifiers and the signing identity still use prototype defaults. GitHub APKs run in release mode, but are not Play Store production releases; the documented debug command is for local development.
 
 ## Author
 

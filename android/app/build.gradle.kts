@@ -5,6 +5,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// CI restores this keystore from private GitHub Actions secrets. Reusing the
+// existing prototype certificate keeps updates compatible with installed APKs.
+val signingPath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+
 android {
     namespace = "com.example.sim_bridge"
     compileSdk = flutter.compileSdkVersion
@@ -30,11 +34,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (signingPath != null) {
+            create("ci") {
+                storeFile = file(signingPath)
+                storePassword = providers.environmentVariable("ANDROID_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Local development retains the original prototype key. CI must
+            // provide its stored copy, rather than generating a different key.
+            signingConfig = signingConfigs.getByName(if (signingPath != null) "ci" else "debug")
         }
     }
 }
