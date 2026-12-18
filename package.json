@@ -1,0 +1,12 @@
+{
+  "name": "sim-bridge",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "firebase-admin": "14.6.0",
+    "web-push": "3.6.7"
+  }
+}

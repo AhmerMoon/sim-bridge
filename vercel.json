@@ -1,0 +1,25 @@
+{
+  "framework": null,
+  "buildCommand": "git clone --depth 1 --branch 3.38.3 https://github.com/flutter/flutter.git /tmp/sim-bridge-flutter && /tmp/sim-bridge-flutter/bin/flutter build web --release --pwa-strategy=none --no-web-resources-cdn && node server/build-offline.mjs",
+  "outputDirectory": "build/web",
+  "headers": [
+    {
+      "source": "/push-worker.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/offline-manifest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ]
+}

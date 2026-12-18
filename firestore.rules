@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the owner may listen to SMS/calls. All writes stay behind the API.
+    match /bridges/{uid}/{events}/{id} {
+      allow read: if request.auth != null && request.auth.uid == uid
+        && uid == 'uM2xOc78WLfsSe87LVXuc5dKV6z2'
+        && events in ['sms_events', 'call_events'];
+      allow write: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Read Android SMS and alerts on your iPhone.">
+  <meta name="theme-color" content="#0D1119">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Sim Bridge">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Sim Bridge</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <style>html, body { overscroll-behavior-x: none; }</style>
+  <script>
+    let rootSwipeBlocked = true;
+    window.blockSimBridgeRootSwipe = (blocked) => { rootSwipeBlocked = blocked; };
+    let conversationBack;
+    window.setSimBridgeSwipeBack = (callback) => { conversationBack = callback; };
+    let rootEdgeTouch = false;
+    let edgeStartX = 0;
+    let edgeStartY = 0;
+    let edgeLastX = 0;
+    let edgeLastY = 0;
+    document.addEventListener('touchstart', (event) => {
+      rootEdgeTouch = event.touches.length === 1 &&
+        event.touches[0].clientX < 28;
+      if (rootEdgeTouch) {
+        edgeStartX = edgeLastX = event.touches[0].clientX;
+        edgeStartY = edgeLastY = event.touches[0].clientY;
+      }
+      if (rootEdgeTouch && event.cancelable) event.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchmove', (event) => {
+      if (!rootEdgeTouch || event.touches.length !== 1) return;
+      edgeLastX = event.touches[0].clientX;
+      edgeLastY = event.touches[0].clientY;
+      if (event.cancelable) event.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchend', (event) => {
+      const edge = rootEdgeTouch;
+      rootEdgeTouch = false;
+      if (edge && event.cancelable) event.preventDefault();
+      if (!edge || rootSwipeBlocked) return;
+      const end = event.changedTouches[0];
+      const dx = (end?.clientX ?? edgeLastX) - edgeStartX;
+      const dy = (end?.clientY ?? edgeLastY) - edgeStartY;
+      if (dx > 65 && dx > Math.abs(dy) * 1.5) conversationBack?.();
+    }, { passive: false });
+    document.addEventListener('touchcancel', () => { rootEdgeTouch = false; });
+    let historyDB;
+    function openHistoryDB() {
+      historyDB ??= new Promise((resolve,reject)=>{
+        const request=indexedDB.open('sim-bridge-history',2);
+        request.onupgradeneeded=()=>{for(const name of ['state','events'])if(!request.result.objectStoreNames.contains(name))request.result.createObjectStore(name);};
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      return historyDB;
+    }
+    window.readSimBridgeHistory=async key=>{
+      const db=await openHistoryDB();return new Promise((resolve,reject)=>{
+        const request=db.transaction('state','readonly').objectStore('state').get(key);
+        request.onsuccess=()=>resolve(request.result??null);request.onerror=()=>reject(request.error);
+      });
+    };
+    window.writeSimBridgeHistory=async(key,value)=>{
+      const db=await openHistoryDB();await new Promise((resolve,reject)=>{
+        const tx=db.transaction('state','readwrite');tx.objectStore('state').put(value,key);
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+      });
+      navigator.storage?.persist?.().catch(()=>{});
+    };
+    window.deleteSimBridgeHistory=async key=>{
+      const db=await openHistoryDB();await new Promise((resolve,reject)=>{
+        const tx=db.transaction('state','readwrite');tx.objectStore('state').delete(key);
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+      });
+    };
+    window.readSimBridgeEvents=async()=>{
+      const db=await openHistoryDB();return new Promise((resolve,reject)=>{
+        const r=db.transaction('events','readonly').objectStore('events').getAll();
+        r.onsuccess=()=>resolve(JSON.stringify(r.result));r.onerror=()=>reject(r.error);
+      });
+    };
+    window.clearSimBridgeEvents=async entries=>{
+      const db=await openHistoryDB();await new Promise((resolve,reject)=>{
+        const tx=db.transaction('events','readwrite'),store=tx.objectStore('events');
+        for(const entry of JSON.parse(entries)){
+          const r=store.get(entry.key);r.onsuccess=()=>{if(r.result?.version===entry.version)store.delete(entry.key);};
+        }
+        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+      });
+    };
+    window.isSimBridgeOnline=()=>navigator.onLine;
+    let liveModule;
+    window.startSimBridgeLive = async (config, callback) => {
+      liveModule ??= import('/firebase-live.js');
+      await (await liveModule).start(JSON.parse(config),callback);
+    };
+    window.stopSimBridgeLive = () => { liveModule?.then(module => module.stop()).catch(() => {}); };
+    let pushRegistration;
+    let foregroundPush;
+    window.setSimBridgeForegroundPush = (callback) => { foregroundPush = callback; };
+    for(const type of ['online','offline']) window.addEventListener(type,()=>
+      foregroundPush?.(JSON.stringify({type:'connection',online:navigator.onLine})));
+
+    navigator.serviceWorker?.addEventListener('message', (event) => {
+      if (['sim-bridge-alert','offline-ready'].includes(event.data?.type)) {
+        foregroundPush?.(JSON.stringify(event.data));
+      }
+    });
+    window.setSimBridgeBadge = async (count) => {
+      try {
+        if (count === 0) await navigator.clearAppBadge?.();
+        else await navigator.setAppBadge?.(count);
+      } catch (_) {}
+    };
+    window.prepareSimBridgePush = () => {
+      if (!navigator.serviceWorker || !window.PushManager) return;
+      navigator.serviceWorker.register('/push-worker.js')
+        .then(() => navigator.serviceWorker.ready)
+        .catch(() => navigator.serviceWorker.ready)
+        .then((registration) => {
+          pushRegistration = registration;
+          registration.active?.postMessage({type:'cache-status'});
+        }).catch(() => {});
+    };
+
+    window.subscribeSimBridgePush = async (publicKey) => {
+      if (!navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+        throw new Error('Add Sim Bridge to your Home Screen and open it from its icon.');
+      }
+      if (!navigator.serviceWorker || !window.PushManager) {
+        throw new Error('Web Push is unavailable on this device.');
+      }
+      if (!pushRegistration) {
+        throw new Error('Notification setup is still loading. Reopen Sim Bridge if this persists.');
+      }
+      if (Notification.permission === 'denied') {
+        throw new Error('Allow Sim Bridge notifications in iPhone Settings.');
+      }
+      const key = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/'));
+      const subscription = await pushRegistration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(key, (character) => character.charCodeAt(0)),
+      });
+      return JSON.stringify(subscription);
+    };
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

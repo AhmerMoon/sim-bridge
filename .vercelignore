@@ -1,0 +1,15 @@
+.dart_tool/
+.env*
+.git/
+.idea/
+android/
+build/
+ios/
+linux/
+macos/
+node_modules/
+test/
+windows/
+
+*.log
+.firebase/
